@@ -107,3 +107,51 @@ def real_digests() -> dict[str, str]:
     for name in CASES:
         out[name] = hashlib.sha256(golden_text(name, convert_case(name, real_codex=True)).encode()).hexdigest()
     return out
+
+
+class ToyDir:
+    """A constructed JSONL converter over every *.jsonl in a directory. Native id = first record's "id"."""
+
+    HARNESS = "toy"
+    SOURCE_FORMAT = "toy-jsonl"
+    KINDS: dict = {}
+    CONVERTER = {"name": "toy-converter", "version": "1.0.0", "measured": ["1.0"]}
+
+    def __init__(self, directory: Path):
+        self.directory = directory
+        self.no_native_id = False
+        self.after_discover = None
+
+    def native_id(self, records):
+        if self.no_native_id:
+            return None
+        return next((r["id"] for _, r in records if "id" in r), None)
+
+    def discover(self):
+        found = []
+        for p in sorted(self.directory.glob("*.jsonl")):
+            try:
+                nid = self.native_id(base.read_jsonl(p).records)
+            except ValueError:
+                nid = None
+            found.append(base.DiscoveredSession(nid, p, p.stat().st_size))
+        yield from found
+        if self.after_discover:  # runs once the caller has consumed discovery
+            self.after_discover()
+
+    def session_header(self):
+        return {"harness": {"name": "toy", "version": "1.0"}}
+
+    def map_record(self, position, rec):
+        return [{"pos": str(position), "type": "prompt", "actor": "human", "data": {"text": rec.get("text", "Invented.")}}]
+
+    def prepare(self, records):
+        return self
+
+    def self_id(self):
+        import os
+        return os.environ.get("TOY_SELF_ID")
+
+
+def toy_record(nid: str, text: str = "Invented prompt.", cwd: str = "/home/user/project") -> str:
+    return json.dumps({"id": nid, "cwd": cwd, "text": text}) + "\n"
