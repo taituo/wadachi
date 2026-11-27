@@ -6,7 +6,7 @@ Every finding has a test in `tests/audit/`. A problem that is real is a
 (XPASS) the day someone fixes it, so the mark must then be removed. A behaviour that is fine is
 pinned by a passing test. `src/` is untouched. All fixture content is constructed, home `/home/user`.
 
-Run: `.venv/bin/pytest -q` gives 484 passed, 2 skipped, 40 strict xfails. The skips are the Unicode
+Run: `.venv/bin/pytest -q` gives 484 passed, 2 skipped, 39 strict xfails. The skips are the Unicode
 15.1 test that was already skipped and the table-append-only check, which needs the table on
 `origin/main`. Baseline before the audit: 322 passed, 1 skipped.
 
