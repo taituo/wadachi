@@ -99,3 +99,11 @@ def digest_all() -> dict[str, str]:
 
 if __name__ == "__main__":
     print(json.dumps(digest_all(), sort_keys=True))
+
+
+def real_digests() -> dict[str, str]:
+    """sha256 of each golden's bytes as produced by the SHIPPED converters (real codex CONVERTER)."""
+    out = {}
+    for name in CASES:
+        out[name] = hashlib.sha256(golden_text(name, convert_case(name, real_codex=True)).encode()).hexdigest()
+    return out

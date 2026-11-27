@@ -1,0 +1,7 @@
+{
+ "wadachi-antigravity@0.2.2/antigravity": "293382fe3b9cb6228bad0efa6e83be229de2f573d2e8397c7c23966ad6d93930",
+ "wadachi-claude-code@0.4.1/claude-code/child": "b7c73c85e8e7bad98eda24511a0365d721e70fd5b6c7b9e0cbf6dd220a505d26",
+ "wadachi-claude-code@0.4.1/claude-code/parent": "69a08a852629bc4925cc4d9787fd151b988fb6653f9623b671695d469293fa05",
+ "wadachi-codex@0.3.1/codex/goal": "f8f63313cfbdb6ed4cfcba6f736d5512a5b2e258ea685fe5c0c58a1bb3d0c03b",
+ "wadachi-grok@0.2.1/grok": "82e6f6ac75b16ff5f7a9565b500508f57c4c00a11a64cb1ec0eb686a19828a92"
+}
