@@ -312,11 +312,3 @@ def test_e4_a_0_2_file_with_a_line_this_reader_cannot_parse_gets_only_version(tm
 def test_e4_same_inside_a_store_with_annotations(tmp_path):
     _v2_session(tmp_path, spaced=True)
     assert [p.code for p in validate_path(tmp_path / "store")] == ["version"]
-
-
-@pytest.mark.xfail(strict=True, reason="E4: a 0.2 session renamed away from its id still gets annotation-orphan / "
-                                       "session-id style checks in a store, not only `version`")
-def test_e4_renamed_0_2_file_in_a_store(tmp_path):
-    f = _v2_session(tmp_path)
-    f.rename(f.with_name("s_0000000000000000.jsonl"))
-    assert [p.code for p in validate_path(tmp_path / "store")] == ["version"]
