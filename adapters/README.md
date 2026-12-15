@@ -16,8 +16,8 @@ their formats without notice:
 |---|---|---|---|
 | [Kiro CLI](kiro-cli.md) | session files, three formats | per agent | measured on one machine; a reader exists (ksess) |
 | [Claude Code](claude-code.md) | JSON Lines transcript, subagents in separate files | 30+ events, global or per project | measured on one machine (2.1.296); converter exists |
-| [Codex CLI](codex.md) | JSON Lines rollouts | none for tool calls found yet; a `notify` setting to check | reported |
-| [OpenCode](opencode.md) | SQLite, older versions JSON files | server plugins (v2 docs) | documented and reported |
+| [Codex CLI](codex.md) | JSON Lines rollouts | none for tool calls found yet; a `notify` setting to check | measured on one machine (0.154.0–0.167.1); converter exists |
+| [OpenCode](opencode.md) | SQLite, older versions JSON files | server plugins (v2 docs) | measured on one machine (1.18.30–1.19.6); converter exists |
 | [Antigravity CLI](antigravity.md) | JSON Lines transcripts, truncated and full | SDK hooks; CLI hooks to check | measured on one machine (1.5.18); converter exists |
 | [Grok CLI](grok.md) | JSON Lines chat history, timed telemetry | documented in its user guide | measured on one machine (1.0.92); converter exists |
 
