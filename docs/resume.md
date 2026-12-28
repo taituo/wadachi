@@ -15,8 +15,8 @@ counts to standard error. For agents there is a skill:
 | `claude-code` | a transcript in `CLAUDE_CONFIG_DIR/projects/` | 2.1.358: request compared, UI seen |
 | `codex` | a rollout in `CODEX_HOME/sessions/` | 0.177.4: request compared, UI seen; 0.180.0: request compared |
 | `opencode` | through `opencode import`, never its database directly | 1.19.6: request compared, UI seen |
-| `grok` | `chat_history.jsonl` and `summary.json` in `GROK_HOME/sessions/` | 1.0.112: a constructed session of this form, request seen |
-| `agy` | a conversation database in agy's `conversations/` | 1.6.4: continued with a real model, UI seen |
+| `grok` | `chat_history.jsonl` and `summary.json` in `GROK_HOME/sessions/` | 1.0.112: request seen, every message in order |
+| `agy` | a conversation database in agy's `conversations/` | 1.6.4: continued with a real model; UI seen |
 | `pi` | a session file in `PI_CODING_AGENT_DIR/sessions/`, as Pi documents it | 1.2.0 and 1.12.0: request compared |
 | `pi-durable` | a new SQLite storage file, through Pi Durable's own API; its path is printed | 1.12.0: request compared |
 | `pi-roam` | into a session Pi Roam has made, through Pi Durable's own API | 1.12.0: request compared, UI seen |
