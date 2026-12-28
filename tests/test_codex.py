@@ -439,3 +439,12 @@ def test_a_later_session_meta_is_kept(convert_rows):
     assert [e["data"]["name"] for e in convert_rows.records] == ["session_meta"]
     assert convert_rows.records[0]["raw"]["payload"]["id"] == "constructed-other"
     assert lines[0]["native_id"] == "constructed-thread"
+
+
+def test_discovery_finds_archived_sessions(tmp_path, monkeypatch):
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path))
+    for folder in ("sessions/2026/01/02", "archived_sessions"):
+        path = tmp_path / folder / f"rollout-{folder.split('/')[0]}.jsonl"
+        path.parent.mkdir(parents=True)
+        path.write_text('{"type":"session_meta","payload":{"id":"' + folder.split("/")[0] + '"}}\n')
+    assert {found.native_id for found in codex.discover()} == {"sessions", "archived_sessions"}

@@ -38,7 +38,8 @@ def native_id(records: base.Records) -> str | None:
 
 
 def discover():
-    for path in sorted((codex_home() / "sessions").rglob("*.jsonl")):
+    # Codex moves a session that was archived in its own list to another folder; it is the same file.
+    for path in sorted(p for d in ("sessions", "archived_sessions") for p in (codex_home() / d).rglob("*.jsonl")):
         # Discovery needs only metadata, not all the conversation text.
         nid = None
         try:
