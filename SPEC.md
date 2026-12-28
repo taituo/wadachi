@@ -211,6 +211,8 @@ Optional:
 Notes:
 
 - `text_truncated: true` means the source itself recorded the text cut short.
+  When an adapter concludes it by a rule, such as for a description in the
+  place of a reply, `how` names the rule.
 - `args` holds the arguments as recorded. Arguments the harness recorded as a
   JSON-encoded string stay a string.
 - `paths` is always a list, and holds every path the call names, in the order

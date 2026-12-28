@@ -64,6 +64,7 @@ agent worked, two minutes nine seconds, and the one path its edit named.
 | [`skills/wadachi/`](skills/wadachi/SKILL.md) | skill for agents that read, search, cite and annotate records |
 | [`skills/wadachi-adapter/`](skills/wadachi-adapter/SKILL.md) | skill and converter template for supporting a new harness |
 | [`skills/agent-sandbox/`](skills/agent-sandbox/SKILL.md) | skill for running agent CLIs sandboxed, with logins moved in and versions pinned |
+| [`skills/wadachi-resume/`](skills/wadachi-resume/SKILL.md) | skill for continuing a conversation here or in another CLI |
 | [`sandbox/`](sandbox/README.md) | bubblewrap runner, pinned image and Kubernetes check for the agent CLIs |
 | [`adapters/`](adapters/) | what is known about each harness's records and hooks, and how sure it is |
 | [`docs/containers.md`](docs/containers.md) | keeping transcripts from sandboxes and containers, custom homes, pinned versions |
@@ -83,7 +84,13 @@ wadachi dump --harness codex
 wadachi convert opencode --list
 wadachi dump --harness opencode
 wadachi dump --self --keep-raw
+
+wadachi resume s_e6468e8dce041668 --store examples/store --to codex
+wadachi resume chatgpt-export.zip --to claude-code
 ```
+
+`resume` continues a recorded session, or an exported web chat, in Claude Code,
+Codex, OpenCode, Grok, Antigravity, Pi, Pi Durable or Pi Roam: [`docs/resume.md`](docs/resume.md).
 
 `dump` discovers sessions and skips unchanged source hashes. Its store defaults
 to `$WADACHI_STORE` or `~/.wadachi/store`. `--from-herdr` selects the session ids
@@ -97,5 +104,5 @@ skills describe also works with `jq` and `grep`.
 
 Version 0.1, a draft. The format, schemas, tools and conformance suite are
 consistent with each other and tested. Antigravity, Claude Code, Codex,
-Grok and OpenCode converters are available. The notes in `adapters/` say for each harness what has been checked
+Grok, OpenCode and web chat converters are available. The notes in `adapters/` say for each harness what has been checked
 against real files and what has not.
