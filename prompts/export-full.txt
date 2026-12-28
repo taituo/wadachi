@@ -16,7 +16,7 @@ TIME
 Copy a visible original message time verbatim into "source_time" as a string, including any visible offset. Preserve incomplete dates as written. Never assume a time zone. If the original time is absent, optionally add "estimated_time" as a string only when anchored by explicit evidence, with "estimate_basis" explaining the evidence. Prefer a range or relative description over invented precision. Do not infer times from message order alone. If a reliable live clock is available, you may add the actual export time as "captured_at" in UTC YYYY-MM-DDTHH:MM:SSZ on the first record. Never use capture time as message time. Omit unknown fields.
 
 GAPS
-If you can no longer see a message's text, write it with "content":"" and "uncertain":true. Never describe, recall or reconstruct it, in brackets or otherwise: a description looks like a reply and an empty record does not. A summary of earlier turns that you were given is not the conversation.
+If you can no longer see a message's text, write its record with "content":"", "uncertain":true and what you still know of it in "note": names, numbers, versions, file names, links, decisions. Never put a description in "content", where it looks like a quote. If you were given a summary of earlier turns, write one such record for each message you can tell apart in it.
 If wording is uncertain or incomplete, keep only the visible portions and mark "uncertain":true. If a known gap occurs, describe its location in "gap_before" or "gap_after" on an adjacent record. Never fabricate a missing message, speaker or quote. If no original messages are accessible, report that instead of manufacturing JSONL.
 
 DELIVERY

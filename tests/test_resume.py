@@ -82,6 +82,14 @@ def test_an_exported_chat_goes_straight_to_claude_code(homes, capsys):
     assert lines[-1] == {"type": "custom-title", "customTitle": "Invented question.", "sessionId": sid}
 
 
+def test_a_note_about_a_lost_reply_is_carried_as_a_note(homes):
+    path = homes / "conversation.jsonl"
+    path.write_text('{"role":"user","content":"Q"}\n{"role":"assistant","content":"","uncertain":true,"note":"It named file x."}\n')
+    view, _ = resume(str(path), "text", homes / "store", homes / "work")
+    assert view.items[2].text == ("[wadachi: the full original reply is not in the record.]\n"
+                                  "[The exporting model's note about it, not a quote:]\nIt named file x.")
+
+
 def test_every_run_makes_a_new_session(homes):
     session = EXAMPLES / "sessions" / f"{SID}.jsonl"
     commands = [resume(str(session), "claude-code", homes / "store", homes / "work")[1] for _ in range(2)]

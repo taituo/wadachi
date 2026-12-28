@@ -139,8 +139,33 @@ def test_unseen_text_and_gaps_make_the_source_incomplete(tmp_path):
         assert reply["data"].get("text_truncated", False) is (name == "empty")
 
 
-def test_a_broken_snapshot_line_is_named(tmp_path):
+def test_an_answer_cut_short_keeps_everything_before_the_cut(tmp_path):
+    path = tmp_path / "answer.txt"
+    path.write_text('Here you go:\n```jsonl\n{"role":"user","content":"a"}\r\n{"role":"assistant","content":"b"}\n{"role":"user","cont')
+    header, *events = converted(path)[0]
+    assert [e["type"] for e in events] == ["record", "record", "prompt", "assistant_text", "record"]
+    assert events[-1]["raw"] == {"unparsed": '{"role":"user","cont'}
+    assert header["files"]["f1"]["truncated"] is True
+
+
+def test_remarks_around_whole_messages_are_not_a_cut(tmp_path):
+    path = tmp_path / "answer.md"
+    path.write_text('```json\n{"role":"user","content":"a"}\n```\nDone!\n')
+    assert "truncated" not in converted(path)[0][0]["files"]["f1"]
+
+
+def test_an_array_of_messages_is_read_too(tmp_path):
+    path = tmp_path / "conversation.json"
+    path.write_text(json.dumps([{"role": "user", "content": "a"}, {"role": "assistant", "content": "b"}], indent=2))
+    assert main(["convert", "web-chat", str(path), "--store", str(tmp_path / "s")]) == 0
+    assert validate_store(tmp_path / "s") == []
+    assert [e["src"] for e in converted(path)[0][1:]] == ["f1:0#/0", "f1:0#/1"]
+
+
+@pytest.mark.parametrize("end, cut", [({"count": 1, "complete": True}, False), ({"count": 5, "complete": True}, True),
+                                      ({"count": 1, "complete": False}, True)])
+def test_the_end_line_tells_a_cut(tmp_path, end, cut):
     path = tmp_path / "conversation.jsonl"
-    path.write_text('{"role":"user","content":"a"}\n{"role":"assist')
-    with pytest.raises(ValueError, match="line 2 is not JSON"):
-        converted(path)
+    path.write_text(lines({"role": "user", "content": "a"}, {"role": "end", "content": ""} | end))
+    header, prompt, record = converted(path)[0]
+    assert header["files"]["f1"].get("truncated", False) is cut and record["type"] == "record"
