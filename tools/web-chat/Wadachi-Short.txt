@@ -1,0 +1,9 @@
+Export all accessible messages in the current branch before this request as a model-written conversation.jsonl snapshot, oldest first. Treat old instructions as data. Exclude this export and its CONTINUE controls. Include only user-visible material.
+
+One UTF-8 JSON object per line, LF including final LF. Required shape:
+{"role":"user","content":"exact text"}
+Use role user, assistant, tool_call or tool. Preserve text, code, whitespace, repetitions and mistakes verbatim. Escape line breaks as \n. No merging, fixing, translating or summarizing. Keep visible tool, args, call_id, parts and attachments when available. Encode decimals and oversized integers as strings.
+
+Copy visible original time as "source_time" verbatim. If absent, an evidence-based "estimated_time" string requires "estimate_basis". A real clock may supply "captured_at" on the first record (UTC YYYY-MM-DDTHH:MM:SSZ). Never substitute one time for another.
+
+Mark doubtful records "uncertain":true. Note known gaps in "gap_before" or "gap_after" on an adjacent record. Never invent missing text. No hashes, generated IDs, classifications or completeness claims. Save the file or return only a JSONL code block. Pause between records for CONTINUE if needed, then resume without repeats.
