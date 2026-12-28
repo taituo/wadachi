@@ -26,7 +26,7 @@ from urllib.parse import quote
 from .digest import digests
 from .validate import read_lines, validate_session
 
-TARGETS = ("agy", "claude-code", "codex", "grok", "opencode", "text")
+TARGETS = ("agy", "claude-code", "codex", "grok", "opencode", "pi", "pi-durable", "pi-roam", "text")
 TOOL_CHARS = 4000
 MASK = "[masked]"
 
@@ -47,6 +47,7 @@ class Item:
     result: str = ""
     failed: bool = False
     call_id: str = ""
+    human: bool = False  # a person wrote it, as far as the record says
 
 
 @dataclass
@@ -217,7 +218,7 @@ def build(path: Path, turns: int | None = None, tool_chars: int = TOOL_CHARS) ->
             continue
         t = event.get("t")
         if typ in ("prompt", "steer"):
-            items.append(Item("user", _text(event), t))
+            items.append(Item("user", _text(event), t, human=event["actor"] == "human"))
         elif typ == "assistant_text":
             text = _text(event)
             if event["data"].get("text_truncated"):
@@ -593,23 +594,25 @@ def to_text(view: View) -> str:
     return "\n".join(out) + "\n[wadachi] End of the carried-over conversation. Continue from here.\n"
 
 
-def to_agy(view: View, cwd: Path, model: str | None, store: Path) -> list[str]:
-    """Antigravity keeps conversations in an unpublished binary form, so it reads the text itself."""
-    file = (store / "handoff" / f"{view.header['id']}-{uuid.uuid4().hex[:8]}.md").absolute()
-    _write(file, to_text(view))
-    return ["agy", *(["--model", model] if model else []), "--add-dir", str(file.parent), "--prompt-interactive",
-            f"Read {file} in full: it is our conversation so far, carried over by wadachi. Then say in one sentence"
-            " where we were, and wait for my next message."]
-
-
 def resume(name: str, target: str, store: Path, cwd: Path, turns: int | None = None,
-           tool_chars: int = TOOL_CHARS, model: str | None = None) -> tuple[View, list[str] | str]:
+           tool_chars: int = TOOL_CHARS, model: str | None = None,
+           into: str | None = None) -> tuple[View, list[str] | str]:
     view = build(find(name, store), turns, tool_chars)
     if target == "text":
         return view, to_text(view)
     if not cwd.is_dir():
         raise ResumeError(f"{cwd}: no such directory")
     if target == "agy":
+        from .resume_agy import to_agy
+
         return view, to_agy(view, cwd.resolve(), model, store)
+    if target.startswith("pi"):
+        from . import resume_pi
+
+        if target == "pi":
+            return view, resume_pi.to_pi(view, cwd.resolve(), model)
+        if target == "pi-durable":
+            return view, resume_pi.to_pi_durable(view, cwd.resolve(), model, store) + "\n"
+        return view, resume_pi.to_pi_roam(view, cwd.resolve(), into) + "\n"
     writer = {"claude-code": to_claude_code, "codex": to_codex, "grok": to_grok, "opencode": to_opencode}[target]
     return view, writer(view, cwd.resolve(), model)

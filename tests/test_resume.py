@@ -1,7 +1,9 @@
 """Continuing sessions. Constructed sessions and the repository's examples only."""
 
 import json
+import os
 import shutil
+import sqlite3
 import sys
 from pathlib import Path
 
@@ -21,6 +23,7 @@ def homes(tmp_path, monkeypatch):
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "claude"))
     monkeypatch.setenv("CODEX_HOME", str(tmp_path / "codex"))
     monkeypatch.setenv("GROK_HOME", str(tmp_path / "grok"))
+    monkeypatch.delenv("PI_CODING_AGENT_SESSION_DIR", raising=False)
     monkeypatch.setenv("PATH", str(tmp_path / "bin"))  # no installed CLI is asked for its version
     (tmp_path / "work").mkdir()
     return tmp_path
@@ -146,12 +149,106 @@ def test_opencode_imports_through_its_own_command(homes):
         resume(SID, "opencode", EXAMPLES, homes / "work", model="m")
 
 
-def test_agy_gets_a_private_file_to_read(homes):
+def fields(data):
+    """A protocol buffer message as {field: [values]}."""
+    out, i = {}, 0
+
+    def varint(i):
+        n = shift = 0
+        while True:
+            n |= (data[i] & 127) << shift
+            shift, i = shift + 7, i + 1
+            if data[i - 1] < 128:
+                return n, i
+
+    while i < len(data):
+        key, i = varint(i)
+        value, i = varint(i)
+        if key & 7 == 2:
+            value, i = data[i:i + value], i + value
+        out.setdefault(key >> 3, []).append(value)
+    return out
+
+
+def test_agy_gets_a_conversation_of_its_own_form(homes, monkeypatch):
+    monkeypatch.setenv("WADACHI_ANTIGRAVITY_HOME", str(homes / "agy"))
+    view, command = resume(SID, "agy", EXAMPLES, homes / "work")
+    path = homes / "agy/conversations" / f"{command[-1]}.db"
+    assert path.stat().st_mode & 0o077 == 0
+    db = sqlite3.connect(path)
+    steps = db.execute("select idx, step_type, status, step_payload from steps order by idx").fetchall()
+    calls = sum(i.kind == "call" for i in view.items)
+    assert len(steps) == len(view.items) + calls and [s[0] for s in steps] == list(range(len(steps)))
+    said = []
+    for _, kind, status, payload in steps:
+        message = fields(payload)
+        assert message[1] == [kind] and message[4] == [status] == [3]
+        body = fields(message[{14: 19, 15: 20, 132: 140}[kind]][0])
+        if kind == 14:
+            said.append(body[2][0].decode())
+        elif kind == 15 and 1 in body:
+            said.append(body[1][0].decode())
+    assert said == [i.text for i in view.items if i.kind != "call"]
+    # The next one is written beside it: its schema is the known one.
+    assert resume(SID, "agy", EXAMPLES, homes / "work")[1][0:2] == ["agy", "--conversation"]
+
+
+def test_agy_with_another_database_form_reads_text(homes, monkeypatch):
+    monkeypatch.setenv("WADACHI_ANTIGRAVITY_HOME", str(homes / "agy"))
+    (homes / "agy/conversations").mkdir(parents=True)
+    db = sqlite3.connect(homes / "agy/conversations/x.db")
+    db.execute("create table steps (another text)")
+    db.close()
     path = chat(homes, ("user", "Invented question."))
     _, command = resume(str(path), "agy", homes / "store", homes / "work")
     file, = (homes / "store/handoff").iterdir()
     assert str(file) in command[-1] and file.stat().st_mode & 0o077 == 0
     assert "Invented question." in file.read_text()
+    assert len(list((homes / "agy/conversations").iterdir())) == 1
+
+
+def test_pi_session_is_one_branch_with_the_configured_model(homes, monkeypatch):
+    monkeypatch.setenv("PI_CODING_AGENT_DIR", str(homes / "pi"))
+    (homes / "pi").mkdir()
+    (homes / "pi/settings.json").write_text('{"defaultProvider": "p", "defaultModel": "m"}')
+    view, command = resume(SID, "pi", EXAMPLES, homes / "work")
+    header, *entries = rows(homes / "pi", "*.jsonl")
+    assert command == ["pi", "--session", header["id"]] and header["cwd"] == str(homes / "work")
+    assert [e["parentId"] for e in entries] == [None] + [e["id"] for e in entries[:-1]]
+    said = [m["content"][0]["text"] for m in (e.get("message", {}) for e in entries)
+            if m.get("role") in ("user", "assistant") and m["content"][0]["type"] == "text"]
+    assert said == [i.text for i in view.items if i.kind != "call"]
+    used = [c["id"] for e in entries if e["type"] == "message" for c in e["message"]["content"] if c["type"] == "toolCall"]
+    assert [e["message"]["toolCallId"] for e in entries if e.get("message", {}).get("role") == "toolResult"] == used
+    change = next(e for e in entries if e["type"] == "model_change")
+    assert (change["provider"], change["modelId"]) == ("p", "m")
+
+
+def test_pi_durable_and_roam_say_what_they_need(homes, monkeypatch):
+    with pytest.raises(ResumeError, match="node is not installed"):
+        resume(SID, "pi-durable", copied(homes), homes / "work")
+    assert not list((homes / "store/handoff").iterdir())
+    with pytest.raises(ResumeError, match="--into"):
+        resume(SID, "pi-roam", EXAMPLES, homes / "work")
+    session = homes / "store.sqlite"
+    session.write_bytes(b"")
+    (homes / "store.sqlite-wal").write_bytes(b"")
+    with pytest.raises(ResumeError, match="is running"):
+        resume(SID, "pi-roam", EXAMPLES, homes / "work", into=str(session))
+
+
+def copied(homes):
+    shutil.copytree(EXAMPLES, homes / "store")
+    return homes / "store"
+
+
+@pytest.mark.skipif("WADACHI_PI_PROJECT" not in os.environ, reason="needs a folder with @earendil-works/pi-durable installed")
+def test_pi_durable_takes_the_conversation(tmp_path):
+    shutil.copytree(EXAMPLES, tmp_path / "store")
+    view, out = resume(SID, "pi-durable", tmp_path / "store", Path(os.environ["WADACHI_PI_PROJECT"]), model="p/m")
+    db = sqlite3.connect(out.strip())
+    table, = [n for (n,) in db.execute("select name from sqlite_master where type = 'table'") if n.endswith("entries")]
+    assert db.execute(f'select count(*) from "{table}"').fetchone()[0] >= len(view.items)
 
 
 def test_text_with_only_the_last_turns(homes, capsys):

@@ -122,7 +122,7 @@ def _resume(args: argparse.Namespace) -> int:
     from .resume import resume
 
     try:
-        view, result = resume(args.session, args.to, args.store, args.cwd, args.turns, args.tool_chars, args.model)
+        view, result = resume(args.session, args.to, args.store, args.cwd, args.turns, args.tool_chars, args.model, args.into)
     except (OSError, ValueError, TypeError, ImportError, sqlite3.Error, subprocess.SubprocessError) as err:
         print(f"cannot resume: {err}", file=sys.stderr)
         return 1
@@ -185,6 +185,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--cwd", type=Path, default=Path("."), help="where the new session works (default: here)")
     p.add_argument("--turns", type=int, help="only the last N turns; earlier ones become digest lines")
     p.add_argument("--model", help="the model to continue with, as the target CLI names it")
+    p.add_argument("--into", help="pi-roam only: the session to continue in, by id or its store.sqlite")
     p.add_argument("--tool-chars", type=int, default=TOOL_CHARS, help="longest tool input or output kept whole")
     p.set_defaults(func=_resume)
 

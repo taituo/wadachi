@@ -1,6 +1,6 @@
 ---
 name: wadachi-resume
-description: Continue a conversation from somewhere else. Use when the user wants to carry on a chat or agent session here or in another CLI (Claude Code, Codex, OpenCode, Grok, Antigravity), names a wadachi session id (s_...), or gives an exported web chat (a zip, conversation.md or conversation.jsonl from ChatGPT, Grok, Claude or another chat) and wants to go on from it.
+description: Continue a conversation from somewhere else. Use when the user wants to carry on a chat or agent session here or in another CLI (Claude Code, Codex, OpenCode, Grok, Antigravity, Pi, Pi Roam), names a wadachi session id (s_...), or gives an exported web chat (a zip, conversation.md or conversation.jsonl from ChatGPT, Grok, Claude or another chat) and wants to go on from it.
 ---
 
 # Continuing a conversation
@@ -40,11 +40,15 @@ opens it. Give the user that command; do not run it inside your own session.
 
 ```sh
 wadachi resume SESSION --to claude-code --cwd ~/projects/x
-#   --to codex | opencode | grok | agy
+#   --to codex | opencode | grok | agy | pi | pi-durable | pi-roam
 #   --turns 20            only the last 20 turns, a digest line for each earlier one
 #   --tool-chars 1000     shorter tool output
 #   --model NAME          the model to go on with, as that CLI names it
 ```
+
+`pi-roam` needs a session made there first, its Pi stopped, and `--into` with
+that session's id. Ask the user before stopping their Pi. For a CLI not in the
+list, such as Kiro, use `--to text`.
 
 The size is printed. Over about 400,000 characters, use `--turns`.
 

@@ -90,7 +90,7 @@ wadachi resume chatgpt-export.zip --to claude-code
 ```
 
 `resume` continues a recorded session, or an exported web chat, in Claude Code,
-Codex, OpenCode, Grok or Antigravity: [`docs/resume.md`](docs/resume.md).
+Codex, OpenCode, Grok, Antigravity, Pi, Pi Durable or Pi Roam: [`docs/resume.md`](docs/resume.md).
 
 `dump` discovers sessions and skips unchanged source hashes. Its store defaults
 to `$WADACHI_STORE` or `~/.wadachi/store`. `--from-herdr` selects the session ids
