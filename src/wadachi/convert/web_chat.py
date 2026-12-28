@@ -75,32 +75,65 @@ def read_markdown(data: bytes, name: str) -> base.Snapshot:
     return base.Snapshot(data, records)
 
 
+def _message(value) -> bool:
+    return isinstance(value, dict) and isinstance(value.get("role"), str) and "content" in value
+
+
+def _array(data: bytes) -> list | None:
+    """The messages, when a model wrote one JSON array instead of lines."""
+    try:
+        value = json.loads(data)
+    except ValueError:
+        return None
+    return value if isinstance(value, list) and value and all(_message(v) for v in value) else None
+
+
 def read_snapshot(data: bytes, name: str) -> base.Snapshot:
-    """A finished file, not a growing one: a last line without LF is still a message."""
+    """What a model answered, as it is: often there is no second try, so nothing is refused for its form.
+
+    A last line without LF is still a message. Whatever is not a message, such as a code fence, a remark or a line cut
+    short, is kept as {"unparsed": text}.
+    """
+    array = _array(data)
+    if array is not None:
+        return base.Snapshot(data, [(f"0#/{i}", rec) for i, rec in enumerate(array)])
     records, offset = [], 0
-    for n, line in enumerate(data.split(b"\n"), start=1):
+    for line in data.split(b"\n"):
         if line.strip():
             try:
                 rec = json.loads(line)
-            except ValueError as err:
-                raise ValueError(f"{name}: line {n} is not JSON: {err}") from None
-            if not isinstance(rec, dict) or not isinstance(rec.get("role"), str):
-                raise ValueError(f"{name}: line {n} is not a message with a role")
+            except ValueError:
+                rec = None
+            if not _message(rec):
+                rec = {"unparsed": line.decode("utf-8", "surrogateescape").rstrip("\r")}
             records.append((offset, rec))
         offset += len(line) + 1
     return base.Snapshot(data, records)
 
 
+def _cut(records) -> bool:
+    """Whether the answer itself shows that messages are missing from it."""
+    messages = [r for _, r in records if "unparsed" not in r and r["role"] != "end"]
+    end = next((r for _, r in records if r.get("role") == "end"), None)
+    if end is not None and (end.get("complete") is False or end.get("count", len(messages)) != len(messages)):
+        return True
+    return any(_incomplete(r) or "gap_before" in r or "gap_after" in r or r.get("unparsed", "").lstrip().startswith("{")
+               for _, r in records)
+
+
 def _format(name: str, data: bytes) -> str | None:
     if name.endswith(".md") and _front_matter(data) and HEADING.search(data):
         return MARKDOWN
-    if name.endswith((".jsonl", ".txt")):
-        try:
-            first = json.loads(data.lstrip().split(b"\n", 1)[0])
-        except ValueError:
-            return None
-        if isinstance(first, dict) and isinstance(first.get("role"), str) and "content" in first:
+    if name.endswith((".jsonl", ".txt", ".json", ".md")):
+        # A remark or a code fence may come before the first message.
+        if _array(data) is not None:
             return SNAPSHOT
+        for line in data.splitlines()[:50]:
+            try:
+                if _message(json.loads(line)):
+                    return SNAPSHOT
+            except ValueError:
+                continue
     return None
 
 
@@ -147,7 +180,7 @@ def _session(p, fmt, files, reports, found):
     else:
         snapshot, raw = read_snapshot(data, str(p)), {}
         nid, rule = f"sha256/{hashlib.sha256(data).hexdigest()}", "inferred:snapshot-hash"
-        partial = any(_incomplete(r) or "gap_before" in r or "gap_after" in r for _, r in snapshot.records)
+        partial = _cut(snapshot.records)
         report = next((r for r in reports if r.parent == p.parent), None)
         if report is not None:
             value = json.loads(files[report])
@@ -189,7 +222,7 @@ def map_record(position, rec):
         raw = {"speaker": rec["speaker"]}
         return [{"pos": str(position), "type": typ, "actor": actor, "data": {"text": rec["text"]},
                  **base.source_time(rec["time"], raw, "time"), "raw": raw}]
-    if rec["role"] not in ROLES:
+    if rec.get("role") not in ROLES:
         return []  # kept whole as a record event
     typ, actor = ROLES[rec["role"]]
     raw = {k: v for k, v in rec.items() if k != "role"}

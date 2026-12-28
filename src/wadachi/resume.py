@@ -150,6 +150,22 @@ def _text(event: dict) -> str:
     return text or f"[wadachi: no text recorded, see event {event['id']}]"
 
 
+def _said(event: dict, what: str) -> str:
+    """A prompt's or a reply's text. One that is not the original says so, and shows what is known instead."""
+    if not event["data"].get("text_truncated"):
+        return _text(event)
+    text, note = event["data"].get("text"), (event.get("raw") or {}).get("note")
+    out = [f"[wadachi: the full original {what} is not in the record."]
+    if text:
+        out[0] += " What the export holds instead:]"
+        out.append(text)
+    else:
+        out[0] += "]"
+    if isinstance(note, str) and note.strip():
+        out += ["[The exporting model's note about it, not a quote:]", note]
+    return "\n".join(out)
+
+
 def _clip(text: str, limit: int, eid: str) -> str:
     if len(text) <= limit:
         return text
@@ -218,12 +234,9 @@ def build(path: Path, turns: int | None = None, tool_chars: int = TOOL_CHARS) ->
             continue
         t = event.get("t")
         if typ in ("prompt", "steer"):
-            items.append(Item("user", _text(event), t, human=event["actor"] == "human"))
+            items.append(Item("user", _said(event, "message"), t, human=event["actor"] == "human"))
         elif typ == "assistant_text":
-            text = _text(event)
-            if event["data"].get("text_truncated"):
-                text = ("[wadachi: the full original reply is not in the record. What the export holds instead:]\n" + text)
-            items.append(Item("assistant", text, t))
+            items.append(Item("assistant", _said(event, "reply"), t))
         elif typ == "tool_call":
             found = results.get(eid, [])
             out = "\n".join(_outcome(r) for r in found) or "[wadachi: no result recorded]"
