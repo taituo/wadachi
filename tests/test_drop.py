@@ -68,6 +68,11 @@ def test_nothing_is_given_or_taken_without_signing_in(site):
     assert "script-src 'nonce-" in answer.getheader("Content-Security-Policy")
 
 
+def test_plain_http_is_sent_to_https(site):
+    answer, _ = site("GET", "/", X_Forwarded_Proto="http")
+    assert (answer.status, answer.getheader("Location")) == (301, f"https://{HOST}/")
+
+
 def test_a_link_works_once_and_only_hashes_are_kept(site, tmp_path):
     token = site.doors.link(1)
     assert site("POST", "/api/enter", token.encode())[0].status == 200

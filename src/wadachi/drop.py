@@ -176,6 +176,8 @@ def _handler(store: Path, doors: Doors, host: str | None, port: int, command: st
                                 "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer",
                                 "X-Robots-Tag": "noindex", **{k.replace("_", "-"): v for k, v in headers.items()}}.items():
                 self.send_header(name, value)
+            if host:
+                self.send_header("Strict-Transport-Security", "max-age=31536000")
             self.end_headers()
             self.wfile.write(body)
 
@@ -185,6 +187,8 @@ def _handler(store: Path, doors: Doors, host: str | None, port: int, command: st
         def do_GET(self):
             if self.headers.get("Host") not in hosts:
                 return self.json(421, {"error": "unknown host"})
+            if host and self.headers.get("X-Forwarded-Proto") == "http":
+                return self.answer(301, b"", "text/plain", Location=origins[0] + "/")
             inside = doors.knows(self.device())
             if self.path == "/":
                 nonce = secrets.token_urlsafe(16)
