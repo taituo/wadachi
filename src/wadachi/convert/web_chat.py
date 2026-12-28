@@ -147,7 +147,7 @@ def _session(p, fmt, files, reports, found):
     else:
         snapshot, raw = read_snapshot(data, str(p)), {}
         nid, rule = f"sha256/{hashlib.sha256(data).hexdigest()}", "inferred:snapshot-hash"
-        partial = any(_incomplete(r) for _, r in snapshot.records)
+        partial = any(_incomplete(r) or "gap_before" in r or "gap_after" in r for _, r in snapshot.records)
         report = next((r for r in reports if r.parent == p.parent), None)
         if report is not None:
             value = json.loads(files[report])

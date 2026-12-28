@@ -33,7 +33,8 @@ Exports have no fixed place, so `dump` finds none: name the file.
 - **A reply that is not the original** has `text_truncated: true`. The rule is
   in `how`: `inferred:whole-text-in-brackets` when the whole reply is one line
   in brackets, `inferred:marked-uncertain` when the model said so. The source
-  is then `truncated`, as it is when the report says `partial`.
+  is then `truncated`, as it is when the report says `partial` or a record has
+  `gap_before` or `gap_after`.
 - **Message count:** when the front matter's `messages` differs from the
   number found, conversion stops. A quoted export inside a message can cause
   that; nothing is guessed.

@@ -128,6 +128,17 @@ def test_an_unknown_file_is_named_not_skipped(tmp_path, name, text, capsys):
     assert "no conversation in a known form" in capsys.readouterr().err
 
 
+def test_unseen_text_and_gaps_make_the_source_incomplete(tmp_path):
+    question, answer = {"role": "user", "content": "Invented."}, {"role": "assistant", "content": "Invented answer."}
+    for name, row in (("empty", {"role": "assistant", "content": "", "uncertain": True}),
+                      ("gap", answer | {"gap_before": "some earlier messages"}), ("whole", answer)):
+        path = tmp_path / f"{name}.jsonl"
+        path.write_text(lines(question, row), encoding="utf-8")
+        header, _, reply = converted(path)[0]
+        assert header["files"]["f1"].get("truncated", False) is (name != "whole")
+        assert reply["data"].get("text_truncated", False) is (name == "empty")
+
+
 def test_a_broken_snapshot_line_is_named(tmp_path):
     path = tmp_path / "conversation.jsonl"
     path.write_text('{"role":"user","content":"a"}\n{"role":"assist')
