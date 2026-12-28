@@ -6,6 +6,7 @@
     wadachi convert HARNESS [PATH...] --store DIR [--hooks LOG]
     wadachi convert HARNESS --list      list discovered native ids, paths and sizes
     wadachi dump [--harness NAME] [--self | --from-herdr] [--store DIR]
+    wadachi resume SESSION --to TARGET [--cwd DIR] [--turns N] [--store DIR]
     wadachi id session HARNESS (--native-id ID | --path PATH)
     wadachi id event SESSION_ID SRC
 """
@@ -15,6 +16,7 @@ from __future__ import annotations
 import argparse
 import json
 import sqlite3
+import subprocess
 import sys
 from pathlib import Path
 
@@ -114,6 +116,26 @@ def _dump(args: argparse.Namespace) -> int:
         return 2
 
 
+def _resume(args: argparse.Namespace) -> int:
+    import shlex
+
+    from .resume import resume
+
+    try:
+        view, result = resume(args.session, args.to, args.store, args.cwd, args.turns, args.tool_chars, args.model, args.into)
+    except (OSError, ValueError, TypeError, ImportError, sqlite3.Error, subprocess.SubprocessError) as err:
+        print(f"cannot resume: {err}", file=sys.stderr)
+        return 1
+    left = ", ".join(f"{k} {n}" for k, n in sorted(view.left_out.items()))
+    print(f"{view.header['id']}: {len(view.items) - 1} items, {view.chars} characters"
+          + (f"; left out: {left}" if left else ""), file=sys.stderr)
+    if isinstance(result, str):
+        sys.stdout.write(result)
+    else:
+        print(f"cd {shlex.quote(str(args.cwd.resolve()))} && {shlex.join(result)}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="wadachi", description="Tools for wadachi session records.")
     parser.add_argument("--version", action="version", version=f"wadachi {__version__}")
@@ -153,6 +175,19 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--keep-raw", action="store_true", help="retain source snapshots under raw/<sha256>")
     p.add_argument("--allow-inside-git", action="store_true", help="allow the store inside a git working tree")
     p.set_defaults(func=_dump)
+
+    from .resume import TARGETS, TOOL_CHARS
+
+    p = sub.add_parser("resume", help="continue a recorded session in another CLI or chat")
+    p.add_argument("session", help="session id in the store, session file, or exported web chat")
+    p.add_argument("--to", required=True, choices=TARGETS)
+    p.add_argument("--store", type=Path, default=default_store())
+    p.add_argument("--cwd", type=Path, default=Path("."), help="where the new session works (default: here)")
+    p.add_argument("--turns", type=int, help="only the last N turns; earlier ones become digest lines")
+    p.add_argument("--model", help="the model to continue with, as the target CLI names it")
+    p.add_argument("--into", help="pi-roam only: the session to continue in, by id or its store.sqlite")
+    p.add_argument("--tool-chars", type=int, default=TOOL_CHARS, help="longest tool input or output kept whole")
+    p.set_defaults(func=_resume)
 
     p = sub.add_parser("id", help="derive a session or event id")
     ids = p.add_subparsers(dest="what", required=True)

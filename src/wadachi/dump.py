@@ -75,7 +75,7 @@ def _identity(converter, inp, loaded):
         nid = converter.native_id(records)
     nid = base.section_2(nid)
     main = next(s for s in inp.sources if s.key == "f1")
-    return session_id(converter.HARNESS, native_id=nid, path=base.display_path(main.path))
+    return session_id(inp.harness or converter.HARNESS, native_id=nid, path=base.display_path(main.path))
 
 
 def _unchanged(path, converter, loaded, unread=(), unread_data=None):
