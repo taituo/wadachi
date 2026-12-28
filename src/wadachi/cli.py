@@ -7,6 +7,7 @@
     wadachi convert HARNESS --list      list discovered native ids, paths and sizes
     wadachi dump [--harness NAME] [--self | --from-herdr] [--store DIR]
     wadachi resume SESSION --to TARGET [--cwd DIR] [--turns N] [--store DIR]
+    wadachi drop --store DIR [--host NAME] [--link MINUTES]
     wadachi id session HARNESS (--native-id ID | --path PATH)
     wadachi id event SESSION_ID SRC
 """
@@ -136,6 +137,23 @@ def _resume(args: argparse.Namespace) -> int:
     return 0
 
 
+def _drop(args: argparse.Namespace) -> int:
+    from .drop import Doors, serve
+
+    try:
+        if args.link is not None:
+            where = f"https://{args.host}" if args.host else f"http://{args.listen}"
+            print(f"{where}/#{Doors(args.state).link(args.link)}")
+        else:
+            serve(args.store, args.state, args.listen, args.host, args.command_line)
+    except (OSError, ValueError) as err:
+        print(f"cannot drop: {err}", file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        pass
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="wadachi", description="Tools for wadachi session records.")
     parser.add_argument("--version", action="version", version=f"wadachi {__version__}")
@@ -188,6 +206,15 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--into", help="pi-roam only: the session to continue in, by id or its store.sqlite")
     p.add_argument("--tool-chars", type=int, default=TOOL_CHARS, help="longest tool input or output kept whole")
     p.set_defaults(func=_resume)
+
+    p = sub.add_parser("drop", help="serve a page to drop exported web chats on")
+    p.add_argument("--store", type=Path, default=default_store())
+    p.add_argument("--listen", default="127.0.0.1:8460")
+    p.add_argument("--host", help="the public name, when a tunnel or HTTPS proxy is before it")
+    p.add_argument("--state", type=Path, default=Path.home() / ".config/wadachi/drop.json", help="sign-ins, as hashes")
+    p.add_argument("--command-line", metavar="TEXT", help="the command the page shows, with {id} and {target}")
+    p.add_argument("--link", type=float, metavar="MINUTES", help="print a sign-in link that works once, and exit")
+    p.set_defaults(func=_drop)
 
     p = sub.add_parser("id", help="derive a session or event id")
     ids = p.add_subparsers(dest="what", required=True)

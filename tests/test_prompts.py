@@ -14,3 +14,8 @@ def test_readme_blocks_are_the_files():
             blocks[heading.lower().replace(" ", "-")] = rest.partition("```")[0]
     files = {p.stem.removeprefix("export-"): p.read_text(encoding="utf-8") for p in PROMPTS.glob("export-*.txt")}
     assert blocks == files
+
+
+def test_the_drop_page_has_the_default_prompt():
+    package = PROMPTS.parent / "src/wadachi/export_prompt.txt"
+    assert package.read_text(encoding="utf-8") == (PROMPTS / "export-once.txt").read_text(encoding="utf-8")

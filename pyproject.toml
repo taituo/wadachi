@@ -25,7 +25,7 @@ Repository = "https://github.com/taituo/wadachi"
 where = ["src"]
 
 [tool.setuptools.package-data]
-"wadachi" = ["*.mjs"]
+"wadachi" = ["*.mjs", "drop.html", "export_prompt.txt"]
 "wadachi.schemas" = ["*.json"]
 
 [tool.pytest.ini_options]
