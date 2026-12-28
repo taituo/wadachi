@@ -143,6 +143,8 @@ class SessionInput:
     native_id: str | None = None
     header: dict = field(default_factory=dict)
     hook_key: str = "f2"
+    # Set when one adapter reads several harnesses, such as web chats of many platforms.
+    harness: str | None = None
     # Files of the session that are not read: listed with hashes (SPEC.md 3.3).
     unread: Sequence[Path] = ()
     # Bytes of the unread files, read once by dump so hashes and kept copies agree.
@@ -282,8 +284,9 @@ def convert(converter: Converter, session: SessionInput | Path, hook_path: Path 
         else:
             metadata[name] = value
     nid = section_2(session.native_id or converter.native_id(records))
-    sid = session_id(converter.HARNESS, native_id=nid, path=files["f1"]["path"])
-    header = {"type": "session", "format": FORMAT, "id": sid, "harness": {"name": converter.HARNESS},
+    name = session.harness or converter.HARNESS
+    sid = session_id(name, native_id=nid, path=files["f1"]["path"])
+    header = {"type": "session", "format": FORMAT, "id": sid, "harness": {"name": name},
               "files": files, "converter": converter.CONVERTER}
     if session.unread:
         header["unread"] = unread_entries(session.unread, session.unread_data)
@@ -292,7 +295,7 @@ def convert(converter: Converter, session: SessionInput | Path, hook_path: Path 
     if (header.keys() - {"harness"}) & metadata.keys():
         raise ValueError("session metadata must not replace derived header fields")
     header.update(metadata)
-    if header["harness"].get("name") != converter.HARNESS:
+    if header["harness"].get("name") != name:
         raise ValueError("session metadata must keep the converter's harness name")
 
     specs, extra = [], []
