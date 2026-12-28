@@ -6,4 +6,4 @@ Use role user, assistant, tool_call or tool. Preserve text, code, whitespace, re
 
 Copy visible original time as "source_time" verbatim. If absent, an evidence-based "estimated_time" string requires "estimate_basis". A real clock may supply "captured_at" on the first record (UTC YYYY-MM-DDTHH:MM:SSZ). Never substitute one time for another.
 
-Mark doubtful records "uncertain":true. Note known gaps in "gap_before" or "gap_after" on an adjacent record. Never invent missing text. No hashes, generated IDs, classifications or completeness claims. Save the file or return only a JSONL code block. Pause between records for CONTINUE if needed, then resume without repeats.
+If you can no longer see a message's text, write "content":"" with "uncertain":true. Never describe it instead, in brackets or otherwise. Mark other doubtful records "uncertain":true. Note known gaps in "gap_before" or "gap_after" on an adjacent record. Never invent missing text. No hashes, generated IDs, classifications or completeness claims. Save the file or return only a JSONL code block. Pause between records for CONTINUE if needed, then resume without repeats.
