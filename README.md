@@ -65,6 +65,7 @@ agent worked, two minutes nine seconds, and the one path its edit named.
 | [`skills/wadachi-adapter/`](skills/wadachi-adapter/SKILL.md) | skill and converter template for supporting a new harness |
 | [`skills/agent-sandbox/`](skills/agent-sandbox/SKILL.md) | skill for running agent CLIs sandboxed, with logins moved in and versions pinned |
 | [`skills/wadachi-resume/`](skills/wadachi-resume/SKILL.md) | skill for continuing a conversation here or in another CLI |
+| [`prompts/`](prompts/README.md) | prompts to copy: have a web chat export itself |
 | [`sandbox/`](sandbox/README.md) | bubblewrap runner, pinned image and Kubernetes check for the agent CLIs |
 | [`adapters/`](adapters/) | what is known about each harness's records and hooks, and how sure it is |
 | [`docs/containers.md`](docs/containers.md) | keeping transcripts from sandboxes and containers, custom homes, pinned versions |
