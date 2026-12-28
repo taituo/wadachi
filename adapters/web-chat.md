@@ -35,6 +35,13 @@ Exports have no fixed place, so `dump` finds none: name the file.
   in brackets, `inferred:marked-uncertain` when the model said so. The source
   is then `truncated`, as it is when the report says `partial` or a record has
   `gap_before` or `gap_after`.
+- **What the model still knew** of a lost message is in `raw.note`. `resume`
+  shows it as the exporting model's note, never as the reply.
+- **An answer as it came:** a JSON array is read like lines. Whatever is not a
+  message, such as a code fence, a remark or a line cut short, is a `record`
+  event with the text in `raw.unparsed`. A line that begins like a message and
+  is not whole makes the source `truncated`. So does an `end` line whose
+  `count` is not the number of messages, or whose `complete` is false.
 - **Message count:** when the front matter's `messages` differs from the
   number found, conversion stops. A quoted export inside a message can cause
   that; nothing is guessed.
