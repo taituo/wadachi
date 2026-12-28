@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>wadachi drop</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M9 31C9 20 14 14 13 1M20 31c0-11 5-17 4-30' fill='none' stroke='%235e7c94' stroke-width='4'/%3E%3C/svg%3E">
+<style nonce="{{nonce}}">
+:root { color-scheme: light dark;
+  --snow: #e6ecf1; --drift: #f6f9fb; --ink: #182530; --quiet: #51636f; --rut: #7f95a5; --pine: #17604b; --on-pine: #f4faf7; --thaw: #a34a10; }
+@media (prefers-color-scheme: dark) { :root {
+  --snow: #18222b; --drift: #212e39; --ink: #e4ebf0; --quiet: #a0b1bd; --rut: #6d8496; --pine: #7cc9ae; --on-pine: #0e241c; --thaw: #eb9a5f; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--snow); color: var(--ink);
+  font: 1.0625rem/1.5 "Avenir Next", Avenir, "Segoe UI Variable Text", "Segoe UI", "Noto Sans", sans-serif; }
+main { max-width: 46rem; margin: 0 auto; padding: clamp(1.25rem, 5vw, 3.5rem) clamp(1rem, 4vw, 2rem) 5rem; }
+h1 { font-size: clamp(1.6rem, 6vw, 2.4rem); line-height: 1.15; font-weight: 600; letter-spacing: -.015em; margin: 0 0 1.25rem; max-width: 20ch; text-wrap: balance; }
+h2 { font-size: 1.2rem; line-height: 1.3; font-weight: 600; margin: 0; overflow-wrap: anywhere; }
+p { margin: .5rem 0; max-width: 60ch; } .quiet { color: var(--quiet); } .lost { color: var(--thaw); }
+[hidden] { display: none !important; }
+#field { position: relative; }
+textarea { display: block; width: 100%; min-height: 11rem; padding: 1rem; resize: vertical; border: 0; border-bottom: 3px double var(--rut);
+  background: var(--drift); color: inherit; font: inherit; border-radius: 0; }
+#field.over textarea { outline: 3px solid var(--pine); }
+button, .file { font: inherit; font-weight: 600; min-height: 2.75rem; padding: .5rem 1.1rem; border: 1.5px solid var(--pine); border-radius: 4px;
+  background: transparent; color: var(--pine); cursor: pointer; display: inline-flex; align-items: center; }
+button.main { background: var(--pine); color: var(--on-pine); } button:disabled { opacity: .55; cursor: default; }
+:focus-visible, .file:focus-within { outline: 3px solid var(--ink); outline-offset: 2px; }
+.row { display: flex; flex-wrap: wrap; gap: .6rem; margin: .9rem 0; } .file input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+#status { min-height: 1.6rem; margin: .5rem 0 0; }
+article { margin: 2.25rem 0; } svg.track { display: block; width: 100%; height: 46px; margin: .9rem 0 .3rem; }
+.track line { stroke: var(--rut); stroke-width: 1; opacity: .55; } .track rect { fill: var(--rut); } .track .model { fill: var(--ink); }
+.track .gone { fill: none; stroke: var(--thaw); stroke-width: 1.5; stroke-dasharray: 3 3; }
+.pick { display: flex; flex-wrap: wrap; gap: .25rem 1rem; border: 0; padding: 0; margin: 1.1rem 0 .4rem; } .pick legend { padding: 0; margin-bottom: .3rem; }
+.pick label { display: inline-flex; gap: .4rem; align-items: center; min-height: 2.25rem; cursor: pointer; } .pick input { accent-color: var(--pine); width: 1.1rem; height: 1.1rem; margin: 0; }
+code { display: block; background: var(--drift); padding: .75rem 1rem; font: .9rem/1.5 ui-monospace, "SF Mono", Consolas, monospace; overflow-wrap: anywhere; user-select: all; }
+section { border-top: 3px double var(--rut); margin-top: 3rem; padding-top: 1.5rem; }
+ul { list-style: none; margin: 1rem 0 0; padding: 0; } li button { display: block; width: 100%; text-align: left; border: 0; border-radius: 0; padding: .7rem 0;
+  color: inherit; font-weight: 400; overflow-wrap: anywhere; } li + li { border-top: 1px solid var(--rut); } li strong { font-weight: 600; display: block; }
+</style>
+</head>
+<body>
+<main id="out" hidden>
+  <h1>Your conversations are behind this door</h1>
+  <p id="why">Open it with a sign-in link. It works once, and this device then stays signed in.</p>
+  <p class="quiet">Make one on the machine that runs this page: <code id="how"></code></p>
+</main>
+<main id="in" hidden>
+  <h1>Drop a conversation, go on elsewhere</h1>
+  <div id="field">
+    <label for="text" class="quiet">Paste what the chat answered, or drop its export file here</label>
+    <textarea id="text" spellcheck="false" autocomplete="off"></textarea>
+  </div>
+  <div class="row">
+    <button class="main" id="keep">Keep it</button>
+    <span class="file"><label for="file">Choose a file</label><input type="file" id="file" multiple accept=".zip,.md,.jsonl,.json,.txt"></span>
+  </div>
+  <p id="status" role="status"></p>
+  <div id="result"></div>
+  <section>
+    <h2>No export button in that chat?</h2>
+    <p>Send this as your last message there. If the answer stops halfway, write CONTINUE and paste the parts here one after another.</p>
+    <div class="row"><button id="prompt">Copy the prompt</button></div>
+  </section>
+  <section id="earlier" hidden><h2>Dropped earlier</h2><ul id="list"></ul></section>
+  <section>
+    <h2>Devices</h2>
+    <div class="row"><button id="link">Copy a link for another device</button><button id="leave">Sign out here</button></div>
+    <p class="quiet" id="door" role="status"></p>
+  </section>
+</main>
+<script nonce="{{nonce}}">
+"use strict";
+const known = {{data}};
+const $ = (id) => document.getElementById(id);
+const post = async (path, body = "", headers = {}) => {
+  const answer = await fetch(path, { method: "POST", body, headers: { "X-Wadachi": "drop", ...headers } });
+  const value = await answer.json().catch(() => ({ error: `the server answered ${answer.status}` }));
+  if (!answer.ok) throw new Error(value.error);
+  return value;
+};
+const make = (tag, props = {}, ...children) => { const e = Object.assign(document.createElement(tag), props); e.append(...children); return e; };
+const copy = async (button, text) => {
+  const was = button.textContent;
+  try { await navigator.clipboard.writeText(text); button.textContent = "Copied"; }
+  catch { const area = make("textarea", { value: text }); document.body.append(area); area.select(); button.textContent = document.execCommand("copy") ? "Copied" : "Copying is blocked"; area.remove(); }
+  setTimeout(() => { button.textContent = was; }, 1800);
+};
+const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+// The two ruts: you above, the model below. A lost reply is a gap in its rut.
+function track(messages) {
+  const ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg"), size = (n) => 5 + Math.sqrt(Math.min(n, 9000));
+  const total = messages.reduce((sum, [, n]) => sum + size(n) + 3, 0);
+  const add = (name, attributes) => { const e = document.createElementNS(ns, name); for (const k in attributes) e.setAttribute(k, attributes[k]); svg.append(e); };
+  svg.setAttribute("viewBox", `0 0 ${total} 46`); svg.setAttribute("preserveAspectRatio", "none"); svg.setAttribute("class", "track"); svg.setAttribute("aria-hidden", "true");
+  for (const y of [11, 35]) add("line", { x1: 0, x2: total, y1: y, y2: y, "vector-effect": "non-scaling-stroke" });
+  let x = 0;
+  for (const [model, n, lost] of messages) {
+    add("rect", { x, y: model ? 28 : 4, width: size(n), height: 14, class: lost ? "gone" : model ? "model" : "you", "vector-effect": "non-scaling-stroke" });
+    x += size(n) + 3;
+  }
+  return svg;
+}
+
+function state(s) {
+  if (s.lost) return make("p", { className: "lost" }, `${plural(s.lost, "message")} of ${s.messages} did not come through word for word. The next agent is told so.`);
+  if (s.incomplete) return make("p", { className: "lost" }, `${plural(s.messages, "message")} came through, but something is missing between or after them.`);
+  return make("p", {}, `${plural(s.messages, "message")}, none marked missing.`);
+}
+
+function show(s) {
+  const line = make("code"), pick = make("fieldset", { className: "pick" }, make("legend", { className: "quiet" }, "Go on in"));
+  const write = (target) => { line.textContent = known.command.replaceAll("{id}", s.id).replaceAll("{target}", target); };
+  known.targets.forEach((target, i) => pick.append(make("label", {}, make("input", { type: "radio", name: `to-${s.id}`, checked: i === 0, onchange: () => write(target) }), target)));
+  write(known.targets[0]);
+  const was = { new: "Kept.", same: "This was here already.", updated: "Kept. The earlier export of the same chat stays too." }[s.was] || "";
+  const button = make("button", { onclick: () => copy(button, line.textContent) }, "Copy the command");
+  return make("article", {}, make("h2", {}, s.title), make("p", { className: "quiet" }, `${was} From ${s.from}${s.last ? `, last message ${new Date(s.last).toLocaleString()}` : ""}`.trim()),
+    track(s.track), state(s), pick, line, make("div", { className: "row" }, button));
+}
+
+async function drop(name, body) {
+  $("keep").disabled = true; $("status").className = ""; $("status").textContent = `Sending ${name}`;
+  try {
+    const got = await post("/api/drop", body, { "X-Name": encodeURIComponent(name), "Content-Type": "application/octet-stream" });
+    $("result").prepend(...got.sessions.map(show));
+    if (got.sessions.length) $("status").textContent = "";
+    else { $("status").className = "lost"; $("status").textContent = `The file is kept as it came, but no conversation was found in it: ${got.reason}`; }
+    earlier();
+    return got.sessions.length > 0;
+  } catch (error) {
+    $("status").className = "lost"; $("status").textContent = `Not kept: ${error.message}. What you pasted is still here, try again.`;
+    return false;
+  } finally { $("keep").disabled = false; }
+}
+const files = async (list) => { for (const file of list) await drop(file.name, file); };
+
+async function earlier() {
+  const list = await fetch("/api/recent").then((r) => (r.ok ? r.json() : [])).catch(() => []);
+  $("earlier").hidden = !list.length;
+  $("list").replaceChildren(...list.map((s) => make("li", {}, make("button", { onclick: () => { $("result").replaceChildren(show(s)); $("result").scrollIntoView({ block: "start" }); } },
+    make("strong", {}, s.title), make("span", { className: s.lost || s.incomplete ? "lost" : "quiet" }, `${s.from}, ${plural(s.messages, "message")}${s.lost ? `, ${s.lost} lost` : s.incomplete ? ", incomplete" : ""}`)))));
+}
+
+async function start() {
+  const token = location.hash.slice(1);
+  if (token) {
+    history.replaceState(null, "", "/");
+    if (!known.in) {
+      try { await post("/api/enter", token); location.reload(); return; }
+      catch (error) { $("why").textContent = `Could not sign in: ${error.message}. Ask for a new one.`; $("why").className = "lost"; }
+    }
+  }
+  if (!known.in) { $("how").textContent = `wadachi drop --host ${location.host} --link 10`; $("out").hidden = false; return; }
+  $("in").hidden = false;
+  $("keep").onclick = async () => { const text = $("text").value; if (!text.trim()) { $("text").focus(); return; } if (await drop("pasted.txt", text)) $("text").value = ""; };
+  $("file").onchange = async (event) => { await files([...event.target.files]); event.target.value = ""; };
+  $("prompt").onclick = () => copy($("prompt"), known.prompt);
+  $("link").onclick = async () => { try { const { link } = await post("/api/link"); await copy($("link"), link); $("door").textContent = "The link works once, within 10 minutes."; } catch (error) { $("door").textContent = error.message; } };
+  $("leave").onclick = async () => { await post("/api/leave"); location.reload(); };
+  addEventListener("dragover", (event) => { event.preventDefault(); $("field").classList.add("over"); });
+  addEventListener("dragleave", (event) => { if (!event.relatedTarget) $("field").classList.remove("over"); });
+  addEventListener("drop", (event) => { event.preventDefault(); $("field").classList.remove("over"); files([...event.dataTransfer.files]); });
+  earlier();
+}
+start();
+</script>
+</body>
+</html>
