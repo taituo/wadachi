@@ -5,7 +5,9 @@
     wadachi canonical [FILE]            rewrite JSON lines canonically (RFC 8785)
     wadachi convert HARNESS [PATH...] --store DIR [--hooks LOG]
     wadachi convert HARNESS --list      list discovered native ids, paths and sizes
-    wadachi dump [--harness NAME] [--self | --from-herdr] [--store DIR]
+    wadachi dump [--harness NAME] [--self | --from-herdr | --from-rex] [--store DIR]
+    wadachi open [--save | --missing | --reopen [NAME...] | --at TIME] [--json]
+    wadachi service (install [--dump MINUTES] | uninstall) [--dry-run]
     wadachi resume SESSION --to TARGET [--cwd DIR] [--turns N] [--store DIR]
     wadachi drop --store DIR [--host NAME] [--link MINUTES]
     wadachi id session HARNESS (--native-id ID | --path PATH)
@@ -111,10 +113,99 @@ def _dump(args: argparse.Namespace) -> int:
     from .dump import DumpError, dump
 
     try:
-        return dump(args.store, args.harness, args.self, args.from_herdr, args.keep_raw, args.allow_inside_git)
+        return dump(args.store, args.harness, args.self, args.from_herdr, args.keep_raw, args.allow_inside_git,
+                    from_rex=args.from_rex)
     except DumpError as err:
         print(str(err), file=sys.stderr)
         return 2
+
+
+def _open(args: argparse.Namespace) -> int:
+    import time
+
+    from . import live
+
+    def show(agents):
+        for a in agents:
+            print(f"{a['name']}  {a['harness']}  {a.get('state') or ''}".rstrip())
+            print(f"  {a['session'] or 'session id not known'}\n  {display_path(Path(a['cwd'])) if a['cwd'] else 'folder not known'}")
+        if not agents:
+            print("none")
+
+    try:
+        if args.at is not None:
+            at = live.parse_time(args.at)
+            row = next((r for r in reversed(live.history()) if r["t"] <= at), None)
+            if row is None:
+                print("nothing was noted by then", file=sys.stderr)
+                return 1
+            if args.json:
+                print(json.dumps(row, ensure_ascii=False))
+                return 0
+            print("noted " + time.strftime("%Y-%m-%d %H:%M", time.localtime(row["t"])))
+            if row.get("down"):
+                print("Rex did not answer")
+            else:
+                show(row["open"])
+            return 0
+        now = live.snapshot()
+        if args.save:
+            live.save(now)
+            return 0
+        if args.missing or args.reopen is not None:
+            gone = live.missing(now["open"], live.history())
+            if args.missing:
+                print(json.dumps(gone, ensure_ascii=False)) if args.json else show(gone)
+                return 0
+            failed = 0
+            for name in set(args.reopen) - {a["name"] for a in gone}:
+                print(f"{name}: not missing", file=sys.stderr)
+                failed = 1
+            for agent in gone:
+                if args.reopen and agent["name"] not in args.reopen:
+                    continue
+                opened = live.reopen(agent)
+                failed |= not opened
+                print(f"{agent['name']}: {'opened' if opened else 'cannot be opened: its session id or folder is not known, or Rex refused'}")
+            return int(failed)
+        print(json.dumps(now, ensure_ascii=False)) if args.json else show(now["open"])
+        return 0
+    except live.RexMissing as err:
+        print(err, file=sys.stderr)
+        return 2
+    except live.RexDown as err:
+        if args.save:
+            live.save_down()   # noted, so the run itself did its work
+            return 0
+        print(err, file=sys.stderr)
+        return 1
+    except live.RexError as err:   # an incomplete look is never noted
+        print(err, file=sys.stderr)
+        return 1
+    except (OSError, ValueError, subprocess.SubprocessError) as err:
+        print(err, file=sys.stderr)
+        return 1
+
+
+def _service(args: argparse.Namespace) -> int:
+    from . import live, service
+
+    try:
+        if args.what == "uninstall":
+            for path in [p for p in service.files(1) if p.exists()] if args.dry_run else service.uninstall():
+                print(path)
+            return 0
+        live.rex_command()
+        if args.dry_run:
+            for path, data in service.files(args.dump).items():
+                print(f"# {path}\n{data.decode()}")
+            return 0
+        for path in service.install(args.dump):
+            print(path)
+    except (OSError, ValueError) as err:
+        print(err, file=sys.stderr)
+        return 1
+    return 0
 
 
 def _resume(args: argparse.Namespace) -> int:
@@ -190,9 +281,25 @@ def main(argv: list[str] | None = None) -> int:
     select = p.add_mutually_exclusive_group()
     select.add_argument("--self", action="store_true", help="only the calling agent's session")
     select.add_argument("--from-herdr", action="store_true", help="only session ids in Herdr's live snapshot")
+    select.add_argument("--from-rex", action="store_true", help="only sessions of the agents open in Rex now")
     p.add_argument("--keep-raw", action="store_true", help="retain source snapshots under raw/<sha256>")
     p.add_argument("--allow-inside-git", action="store_true", help="allow the store inside a git working tree")
     p.set_defaults(func=_dump)
+
+    p = sub.add_parser("open", help="the agents open in Rex now, with their session ids")
+    what = p.add_mutually_exclusive_group()
+    what.add_argument("--save", action="store_true", help="note them in the log, if anything changed")
+    what.add_argument("--missing", action="store_true", help="those that went away with Rex or the machine")
+    what.add_argument("--reopen", nargs="*", metavar="NAME", help="open the missing ones again, or only those named")
+    what.add_argument("--at", metavar="TIME", help="those that were open at 'YYYY-MM-DD HH:MM', local time")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=_open)
+
+    p = sub.add_parser("service", help="note open agents in the background, on Linux and macOS")
+    p.add_argument("what", choices=("install", "uninstall"))
+    p.add_argument("--dump", type=int, metavar="MINUTES", help="also dump every session this often")
+    p.add_argument("--dry-run", action="store_true", help="show the files and change nothing")
+    p.set_defaults(func=_service)
 
     from .resume import TARGETS, TOOL_CHARS
 
@@ -231,6 +338,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.command == "dump" and args.harness is not None and args.harness not in REGISTRY:
         parser.error(f"unknown harness: {args.harness}")
+    if args.command == "service" and args.dump is not None and args.dump < 1:
+        parser.error("--dump takes a number of minutes, 1 or more")
     if args.command == "convert":
         if args.harness not in REGISTRY:
             parser.error(f"unknown harness: {args.harness}")

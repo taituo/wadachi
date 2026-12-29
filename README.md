@@ -94,9 +94,12 @@ wadachi resume chatgpt-export.zip --to claude-code
 Codex, OpenCode, Grok, Antigravity, Pi, Pi Durable or Pi Roam: [`docs/resume.md`](docs/resume.md).
 `drop` serves a page of your own to drop web chats on: [`docs/drop.md`](docs/drop.md).
 
+`open` notes which agents are open in Rex, and where; `service` does it in the
+background on Linux and macOS: [`docs/open.md`](docs/open.md).
+
 `dump` discovers sessions and skips unchanged source hashes. Its store defaults
 to `$WADACHI_STORE` or `~/.wadachi/store`. `--from-herdr` selects the session ids
-in Herdr's live snapshot. It prints counts, never session content. A store
+in Herdr's live snapshot, `--from-rex` those open in Rex. It prints counts, never session content. A store
 inside a git working tree requires `--allow-inside-git`.
 
 Python 3.10 or later; the only dependency is `jsonschema`. Everything the

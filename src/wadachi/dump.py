@@ -11,7 +11,7 @@ import sys
 from dataclasses import replace
 from pathlib import Path
 
-from . import FORMAT, session_id
+from . import FORMAT, live, session_id
 from .convert import REGISTRY
 from .convert import base
 
@@ -57,6 +57,18 @@ def herdr_sessions(pane_id: str | None = None) -> dict[str, set[str]]:
         if session.get("kind") == "id" and isinstance(session.get("value"), str):
             selected.setdefault(agent, set()).add(session["value"])
     return selected
+
+
+def multiplexer_sessions() -> dict[str, set[str]]:
+    """The sessions in the pane this runs in. Herdr's variable wins: its panes can be shown inside Rex."""
+    try:
+        if pane := os.environ.get("HERDR_PANE_ID"):
+            return herdr_sessions(pane)
+        if block := os.environ.get("REX_BLOCK"):
+            return live.rex_sessions(block)[0]
+    except (DumpError, live.RexError):
+        pass
+    return {}
 
 
 def _freeze(inp):
@@ -123,14 +135,11 @@ def _self_sessions(converter, discovered):
     matches = [s for s in discovered if nid and s.native_id == nid]
     if matches:
         return matches
-    if getattr(converter, "SELF_FROM_HERDR", False) and os.environ.get("HERDR_PANE_ID"):
-        try:
-            ids = herdr_sessions(os.environ["HERDR_PANE_ID"]).get(converter.HARNESS, set())
-            matches = [s for s in discovered if s.native_id in ids]
-            if matches:
-                return matches
-        except DumpError:
-            pass
+    if getattr(converter, "SELF_FROM_HERDR", False):
+        ids = multiplexer_sessions().get(converter.HARNESS, set())
+        matches = [s for s in discovered if s.native_id in ids]
+        if matches:
+            return matches
     if hasattr(converter, "select_self"):
         matches = converter.select_self(discovered, str(Path.cwd()))
         if matches:
@@ -162,25 +171,30 @@ def _calling_harness():
                if hasattr(converter, "caller_present") and converter.caller_present()]
     if not exact and len(present) == 1:
         return present[0]
-    if not exact and os.environ.get("HERDR_PANE_ID"):
-        try:
-            names = set(herdr_sessions(os.environ["HERDR_PANE_ID"])) & REGISTRY.keys()
-            if len(names) == 1:
-                return next(iter(names))
-        except DumpError:
-            pass
+    if not exact:
+        names = set(multiplexer_sessions()) & REGISTRY.keys()
+        if len(names) == 1:
+            return next(iter(names))
     if len(REGISTRY) == 1:
         return next(iter(REGISTRY))
     raise DumpError("cannot identify one calling harness; use --harness NAME with --self")
 
 
 def dump(store: Path, harness: str | None = None, self_only: bool = False,
-         from_herdr: bool = False, keep_raw: bool = False, allow_inside_git: bool = False) -> int:
+         from_herdr: bool = False, keep_raw: bool = False, allow_inside_git: bool = False,
+         from_rex: bool = False) -> int:
     store = store.expanduser()
     guard_store(store, allow_inside_git)
     if self_only and harness is None:
         harness = _calling_harness()
     selection = herdr_sessions() if from_herdr else None
+    if from_rex:
+        try:
+            selection, unknown = live.rex_sessions()
+        except live.RexError as err:
+            raise DumpError(str(err)) from None
+        if unknown:
+            print(f"rex: {unknown} open agent(s) whose session id is not known", file=sys.stderr)
     failed_any = False
     for name, converter in sorted(REGISTRY.items()):
         if harness is not None and name != harness:
