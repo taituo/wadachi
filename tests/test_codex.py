@@ -448,3 +448,36 @@ def test_discovery_finds_archived_sessions(tmp_path, monkeypatch):
         path.parent.mkdir(parents=True)
         path.write_text('{"type":"session_meta","payload":{"id":"' + folder.split("/")[0] + '"}}\n')
     assert {found.native_id for found in codex.discover()} == {"sessions", "archived_sessions"}
+
+
+def test_follow_incomplete_lines_and_annotations(tmp_path, monkeypatch, capsys):
+    from wadachi import follow
+    from wadachi.cli import main
+
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path))
+    path = tmp_path / "sessions" / "constructed.jsonl"
+    path.parent.mkdir()
+    path.write_text(json.dumps(row("session_meta", {"id": "sample"})) + "\n")
+    args = ["follow", "sample", "--harness", "codex", "--store", str(tmp_path)]
+    chunks = iter([json.dumps(user(text="Invented token=abcdef")), "\n", " ", None])
+
+    def tick(seconds):
+        chunk = next(chunks)
+        if chunk is None:
+            raise KeyboardInterrupt
+        with path.open("a") as stream:
+            stream.write(chunk)
+
+    monkeypatch.setattr(follow.time, "sleep", tick)
+    assert main(args) == 0
+    event = json.loads(capsys.readouterr().out)
+    assert event["type"] == "prompt" and "text" not in event
+    args.extend(["--once", "--tail", "1", "--text"])
+    assert main(args) == 0
+    assert json.loads(capsys.readouterr().out)["text"] == "Invented [masked]"
+    folder = tmp_path / "annotations" / "secrets"
+    folder.mkdir(parents=True)
+    (folder / (event["session"] + ".jsonl")).write_text(json.dumps({"on": event["event"]}))
+    assert main(args) == 0
+    assert not capsys.readouterr().out
+    assert not list(path.parent.glob("s_*.jsonl"))

@@ -6,6 +6,8 @@
     wadachi convert HARNESS [PATH...] --store DIR [--hooks LOG]
     wadachi convert HARNESS --list      list discovered native ids, paths and sizes
     wadachi dump [--harness NAME] [--self | --from-herdr] [--store DIR]
+    wadachi find [WORD...] [--exact] [--store DIR]
+    wadachi show SESSION [TURN] [--store DIR]
     wadachi resume SESSION --to TARGET [--cwd DIR] [--turns N] [--store DIR]
     wadachi drop --store DIR [--host NAME] [--link MINUTES]
     wadachi id session HARNESS (--native-id ID | --path PATH)
@@ -27,10 +29,11 @@ from .convert import REGISTRY
 from .convert.base import convert, display_path, sessions, write_session
 from .digest import annotations, digests
 from .ids import event_id, session_id
-from .validate import validate_path, validate_session
 
 
 def _validate(args: argparse.Namespace) -> int:
+    from .validate import validate_path
+
     problems = []
     for path in args.paths:
         problems += validate_path(path)
@@ -42,6 +45,8 @@ def _validate(args: argparse.Namespace) -> int:
 
 
 def _digest(args: argparse.Namespace) -> int:
+    from .validate import validate_session
+
     session = validate_session(args.session)
     if session.problems and not args.force:
         for problem in session.problems:
@@ -115,6 +120,69 @@ def _dump(args: argparse.Namespace) -> int:
     except DumpError as err:
         print(str(err), file=sys.stderr)
         return 2
+
+
+def _search(args: argparse.Namespace) -> int:
+    from .search import HARNESS, SearchError, family, find, query, show
+
+    agent = any(REGISTRY[name].caller_present() for name in HARNESS)
+    terminal = sys.stdout.isatty() and not args.json and not agent
+    text = terminal or args.text
+
+    def read(db):
+        if args.command == "tree":
+            return family(db, args.session)
+        if args.command in ("fork", "frankenstein"):
+            from .assemble import assemble
+
+            if args.command == "fork":
+                return assemble(db, [f"{args.session}:1-{args.at}"], text=args.text, fork=True)
+            return assemble(db, args.selectors, text=args.text)
+        if args.limit < 1:
+            raise SearchError("limit must be positive")
+        if args.command == "show":
+            return show(db, args.session, args.turn, text, args.limit)
+        if args.per_session < 1:
+            raise SearchError("per-session must be positive")
+        exclude = [] if args.include_current else [
+            session_id(name, native) for name in HARNESS if (native := REGISTRY[name].self_id())
+        ]
+        return find(db, args.words, exact=args.exact, harness=args.harness, project=args.project,
+                    path=args.path, since=args.since, until=args.until, limit=args.limit,
+                    text=text, per_session=args.per_session, exclude=exclude, family_of=args.family)
+
+    try:
+        sessions = query(args.store, read)
+    except SearchError as err:
+        print(f"cannot {args.command}: {err}", file=sys.stderr)
+        return 1
+    except (OSError, sqlite3.Error, ValueError, TypeError, KeyError, AttributeError, OverflowError):
+        # A parser or SQLite error can contain source text.
+        print(f"cannot {args.command}: check the store, privacy layers and search index", file=sys.stderr)
+        return 1
+    if not terminal or args.command in ("fork", "frankenstein", "tree"):
+        print(json.dumps(sessions, ensure_ascii=False))
+        return 0
+
+    def short(value):
+        line = " ".join("".join(c if c.isprintable() else " " for c in value).split())
+        return line[:200] + ("…" if len(line) > 200 else "")
+
+    for session in sessions:
+        print(session["session"], session["harness"], session.get("updated", ""), short(session.get("excerpt") or ""))
+        if "matched_turns" in session:
+            print(f"  {session['matched_turns']} turns, {session['matched_events']} events")
+        for turn in session.get("turns", []):
+            for hit in turn["events"]:
+                value = hit["text"]
+                if args.command == "show" and args.turn is not None:
+                    value = "".join(c if c.isprintable() or c in "\n\t" else " " for c in value)
+                else:
+                    value = short(value)
+                print(f"  t{turn['turn']} {hit['event']} {hit['type']}  {value}")
+    if not sessions:
+        print("No matches.")
+    return 0
 
 
 def _resume(args: argparse.Namespace) -> int:
@@ -194,6 +262,46 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--allow-inside-git", action="store_true", help="allow the store inside a git working tree")
     p.set_defaults(func=_dump)
 
+    from .search import HARNESS, boundary
+
+    for command, help_text in (("find", "search events or list recent sessions"), ("show", "read a session or turn")):
+        p = sub.add_parser(command, help=help_text)
+        p.add_argument("--store", type=Path, default=default_store())
+        p.add_argument("--json", action="store_true", help="JSON references, also on a terminal")
+        p.add_argument("--text", action="store_true", help="include masked excerpts in JSON")
+        if command == "find":
+            p.add_argument("words", nargs="*", help="word prefixes in one event, then across a turn")
+            p.add_argument("--family", metavar="SID", help="limit to one linked family")
+            p.add_argument("--per-session", type=int, default=3, help="maximum turns per session (default 3)")
+            p.add_argument("--include-current", action="store_true", help="include the calling session")
+            p.add_argument("--exact", action="store_true", help="match whole words")
+            p.add_argument("--harness", choices=HARNESS)
+            p.add_argument("--project", "--cwd", help="substring of the session working directory")
+            p.add_argument("--path", help="substring of a path on the matching event")
+            p.add_argument("--since", type=boundary, help="inclusive date (UTC), timestamp or age like 7d")
+            p.add_argument("--until", type=boundary, help="exclusive date (UTC), timestamp or age like 1h")
+            p.add_argument("--limit", type=int, default=10, help="maximum sessions (default 10)")
+        else:
+            p.add_argument("--limit", type=int, default=20, help="maximum turns in the overview (default 20)")
+            p.add_argument("session", help="session id or unique prefix")
+            p.add_argument("turn", type=int, nargs="?")
+        p.set_defaults(func=_search)
+
+    for command, help_text in (("tree", "list linked sessions as JSON"),
+                               ("fork", "preview a conversation through a turn as constructed JSON"),
+                               ("frankenstein", "assemble a labelled view of selected turns as JSON")):
+        p = sub.add_parser(command, help=help_text)
+        p.add_argument("--store", type=Path, default=default_store())
+        p.add_argument("--json", action="store_true", help="JSON (default)")
+        p.add_argument("--text", action="store_true", help="include masked dialogue in constructed views")
+        if command == "frankenstein":
+            p.add_argument("selectors", nargs="+", metavar="SID:N[-M]")
+        else:
+            p.add_argument("session")
+            if command == "fork":
+                p.add_argument("--at", type=int, required=True, help="last included turn")
+        p.set_defaults(func=_search)
+
     from .resume import TARGETS, TOOL_CHARS
 
     p = sub.add_parser("resume", help="continue a recorded session in another CLI or chat")
@@ -228,6 +336,9 @@ def main(argv: list[str] | None = None) -> int:
     q.add_argument("src", help="the event's src, such as f1:@abc#/content/2")
     p.set_defaults(func=_id)
 
+    from . import activity, follow
+    activity.register(sub)
+    follow.register(sub)
     args = parser.parse_args(argv)
     if args.command == "dump" and args.harness is not None and args.harness not in REGISTRY:
         parser.error(f"unknown harness: {args.harness}")

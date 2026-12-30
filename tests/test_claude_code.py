@@ -225,3 +225,15 @@ def test_repeated_blocks_and_unmapped_usage_stay(tmp_path):
     usage = next(e for e in events if e["type"] == "usage")
     assert usage["data"] == {"output_tokens": 3}
     assert events[0]["raw"]["message"]["usage"] == {"input_tokens": str(10**19)}
+
+
+def test_follow_claude(tmp_path, monkeypatch, capsys):
+    from wadachi.cli import main
+
+    project = tmp_path / "projects" / "constructed"
+    project.mkdir(parents=True)
+    (project / "parent.jsonl").write_bytes(PARENT.read_bytes())
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path))
+    assert main(["follow", PARENT_NID, "--harness", "claude-code", "--once",
+                 "--tail", "2", "--store", str(tmp_path)]) == 0
+    assert len(capsys.readouterr().out.splitlines()) == 2

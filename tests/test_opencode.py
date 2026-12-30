@@ -497,3 +497,73 @@ def test_user_metadata_missing_created_marks_own_row_clock(db, tmp_path):
                         "time_updated": 1000, "data": json.dumps(data)}}}
     prompt = next(e for e in lines[1:] if e["type"] == "prompt")
     assert prompt["t"] == "1970-01-01T00:00:02Z" and "t" not in prompt["how"]
+
+
+def test_fork_parent_from_title_and_first_text_only_when_unique(db, tmp_path):
+    parent = setup_parent(db)
+    db.c.execute("UPDATE session SET title='New session - constructed' WHERE id=?", (parent,))
+    fork = "ses_constructed_fork"
+    db.session(fork, created=T + 100); db.c.execute("UPDATE session SET title=? WHERE id=?", ("New session - constructed (fork #1)", fork))
+    db.text(fork, "msg_constructed_fork_user", "prt_constructed_fork_user", created=T + 100)
+    lines, snap = converted(db, tmp_path, fork)
+    assert lines[0]["parent"] == {"session": session_id("opencode", native_id=parent), "relation": "fork"}
+    assert lines[0]["how"]["parent.relation"] == "inferred:title-fork"
+    assert lines[0]["raw"]["fork_parent"]["id"] == parent
+    first, _ = converted(db, tmp_path, parent)
+    assert "parent" not in first[0]
+
+    other = "ses_constructed_other_fork"
+    db.session(other, created=T + 200); db.c.execute("UPDATE session SET title=? WHERE id=?", ("Another title (fork #1)", other))
+    db.text(other, "msg_constructed_other_user", "prt_constructed_other_user", created=T + 200)
+    lines, _ = converted(db, tmp_path, other)
+    assert "parent" not in lines[0]
+
+    db.session("ses_constructed_same_title", created=T + 50); db.c.execute("UPDATE session SET title=? WHERE id=?", ("New session - constructed", "ses_constructed_same_title"))
+    db.text("ses_constructed_same_title", "msg_constructed_same", "prt_constructed_same", created=T + 50)
+    lines, _ = converted(db, tmp_path, fork)
+    assert "parent" not in lines[0]  # two candidates: not guessed
+
+
+def test_fork_needs_the_same_first_text(db, tmp_path):
+    parent = setup_parent(db)
+    db.c.execute("UPDATE session SET title='Constructed' WHERE id=?", (parent,))
+    fork = "ses_constructed_fork"
+    db.session(fork, created=T + 100); db.c.execute("UPDATE session SET title=? WHERE id=?", ("Constructed (fork #2)", fork))
+    db.text(fork, "msg_constructed_fork_user", "prt_constructed_fork_user", "Something else.", created=T + 100)
+    lines, _ = converted(db, tmp_path, fork)
+    assert "parent" not in lines[0]
+
+
+def test_fork_of_a_fork_points_one_level_up(db, tmp_path):
+    parent = setup_parent(db)
+    db.c.execute("UPDATE session SET title='Constructed' WHERE id=?", (parent,))
+    first = "ses_constructed_fork1"
+    db.session(first, created=T + 100); db.c.execute("UPDATE session SET title=? WHERE id=?", ("Constructed (fork #1)", first))
+    db.text(first, "msg_constructed_f1", "prt_constructed_f1", created=T + 100)
+    second = "ses_constructed_fork2"
+    db.session(second, created=T + 200); db.c.execute("UPDATE session SET title=? WHERE id=?", ("Constructed (fork #2)", second))
+    db.text(second, "msg_constructed_f2", "prt_constructed_f2", created=T + 200)
+    lines, _ = converted(db, tmp_path, second)
+    assert lines[0]["parent"]["session"] == session_id("opencode", native_id=first)
+    sibling = "ses_constructed_fork1b"
+    db.session(sibling, created=T + 150); db.c.execute("UPDATE session SET title=? WHERE id=?", ("Constructed (fork #1)", sibling))
+    db.text(sibling, "msg_constructed_f1b", "prt_constructed_f1b", created=T + 150)
+    lines, _ = converted(db, tmp_path, second)
+    assert "parent" not in lines[0]  # two forks of the source: not guessed
+
+
+def test_follow_scoped(db, tmp_path, capsys):
+    from wadachi.cli import main
+
+    for name in ("first", "second"):
+        db.session(name)
+        db.text(name, "m-" + name, "p-" + name, text=name)
+    db.commit()
+    assert main(["follow", "first", "--harness", "opencode", "--once", "--tail", "9",
+                 "--text", "--store", str(tmp_path)]) == 0
+    assert json.loads(capsys.readouterr().out)["text"] == "first"
+
+    assert main(["follow", "--list", "--harness", "opencode"]) == 0
+    rows = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert len(rows) == 2
+    assert all(set(row) == {"session", "harness", "updated_ns"} for row in rows)

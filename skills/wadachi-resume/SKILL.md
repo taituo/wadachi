@@ -20,7 +20,7 @@ it is there: `wadachi resume --help`. If not:
   ```sh
   wadachi dump                                     # new sessions of every CLI on this machine
   S="${WADACHI_STORE:-$HOME/.wadachi/store}"
-  grep -l 'parser' "$S"/sessions/*.jsonl
+  wadachi find parser --json --limit 3 --store "$S"
   wadachi digest "$S"/sessions/s_....jsonl         # one line per turn
   ```
 
