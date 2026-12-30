@@ -13,6 +13,7 @@ import os
 import re
 import secrets as random
 import shutil
+import socket
 import subprocess
 import tempfile
 import time
@@ -24,7 +25,6 @@ from pathlib import Path
 from urllib.parse import quote
 
 from .digest import digests
-from .validate import read_lines, validate_session
 
 TARGETS = ("agy", "claude-code", "codex", "grok", "opencode", "pi", "pi-durable", "pi-roam", "text")
 TOOL_CHARS = 4000
@@ -98,6 +98,8 @@ def find(name: str, store: Path) -> Path:
 
 
 def _layer(session: Path, layer: str, sid: str) -> list[dict]:
+    from .validate import read_lines
+
     if session.parent.name != "sessions":
         return []
     problems: list = []
@@ -199,6 +201,8 @@ def _failed(event: dict) -> bool:
 
 
 def build(path: Path, turns: int | None = None, tool_chars: int = TOOL_CHARS) -> View:
+    from .validate import validate_session
+
     session = validate_session(path)
     if session.problems:
         raise ResumeError(f"the session is not valid: {session.problems[0]}")
@@ -282,8 +286,7 @@ def _note(view: View, events: list[dict], last_turn: int, first: int) -> str:
     if first > 1:
         lines.append(f"Turns 1 to {first - 1} are left out. One computed line for each:")
         lines += [line for turn, line in digests(events) if int(line.split()[0][1:]) < first]
-    if view.path is not None:
-        lines.append(f"Full record: {view.path.absolute()}")
+    lines.append(f"Full record on {socket.gethostname()}: {h['id']}")
     lines.append("Do not reply to this note. The conversation follows.")
     return "\n".join(lines)
 

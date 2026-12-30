@@ -373,5 +373,14 @@ def convert(converter: Converter, session: SessionInput | Path, hook_path: Path 
 def write_session(lines: list[dict], store: Path) -> Path:
     out = store / "sessions" / f"{lines[0]['id']}.jsonl"
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text("".join(dumps(obj) + "\n" for obj in lines), encoding="utf-8", newline="\n")
+    # Readers must see either the previous record or the complete replacement.
+    stream = tempfile.NamedTemporaryFile(dir=out.parent, mode="w", encoding="utf-8", newline="\n", delete=False)
+    tmp = Path(stream.name)
+    try:
+        with stream:
+            for obj in lines:
+                stream.write(dumps(obj) + "\n")
+        tmp.replace(out)
+    finally:
+        tmp.unlink(missing_ok=True)
     return out

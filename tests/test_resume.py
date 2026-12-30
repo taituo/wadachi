@@ -286,3 +286,10 @@ def test_a_store_inside_git_is_refused_for_a_new_chat(tmp_path):
     with pytest.raises(ValueError, match="git working tree"):
         find(str(path), tmp_path / "repo/store")
     assert web_chat.HARNESS == "web-chat"
+
+
+def test_note_locates_the_record_without_a_local_path(monkeypatch):
+    monkeypatch.setattr("socket.gethostname", lambda: "workstation")
+    note = build(EXAMPLES / "sessions" / f"{SID}.jsonl").items[0].text
+    assert f"Full record on workstation: {SID}" in note
+    assert str(EXAMPLES) not in note

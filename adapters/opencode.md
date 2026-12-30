@@ -183,11 +183,20 @@ In the refreshed read-only snapshot, all 15 sessions with parent_id had
 matching task-tool evidence:
 the parent's task part metadata.sessionId names the child. The child's header
 then names the parent and relation subagent. Both the task row and session row
-are retained; no link is guessed from a title or directory. Zero parent ids
+are retained; no subagent link is guessed from a title or directory. Zero parent ids
 lacked evidence in this snapshot. The earlier 13-proven/two-ambiguous census
 described an earlier snapshot. A parent_id without task evidence remains raw
 without a guessed fork/subagent relation, as the constructed test checks.
-No explicit fork marker was measured in the database.
+
+Forks have no parent_id. In the measured database, ten sessions forked from one
+source (1.18.30) had parent_id empty, new message ids and the source's title
+with " (fork #1)" appended; each held a copy of the source's history. The installed 1.19.6 code names a fork
+"T (fork #1)" from "T", and "T (fork #N+1)" from "T (fork #N)". A fork's header
+names its source with relation fork only when exactly one earlier session in
+the same project has that title and the same first user text; the source row
+is kept in raw.fork_parent. Two forks of one source share a title, so a fork
+of either is left unlinked, as is a fork whose source was renamed. The fork
+point is not recorded, so parent.event is left out.
 
 There were 51 compaction parts and 51 assistant messages marked summary. The
 summary text stays in compaction events, never assistant_text. Internal
@@ -223,6 +232,9 @@ from a failed call's error text. An observed decision needs another source.
   snapshot; no model name or profile is filled from a neighbour.
 - inferred:task-child: matching parent_id and task metadata.sessionId prove
   the child mapping. Unknown parent relations remain raw.
+- inferred:title-fork: the title OpenCode gives a fork, one source with the
+  title it was made from, and the same first user text link a fork to its
+  source. Any other case stays unlinked.
 - inferred:task-session-link: a task tool's recorded child id supplies a
   subagent_start fact. Its exact child-start clock is not recorded here.
 - inferred:summary-message: text on a message marked summary is the harness's

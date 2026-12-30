@@ -359,3 +359,13 @@ def test_unmapped_records_are_kept_and_unread_files_are_listed(tmp_path):
                                    "sha256": hashlib.sha256(b"Invented output.").hexdigest(), "size": 16}]
     assert lines[0]["converter"]["measured"] == ["1.0"]
     assert _validate(_base.write_session(lines, tmp_path / "store")).problems == []
+
+
+def test_failed_replacement_preserves_the_previous_record(tmp_path):
+    header = {"id": "s_0000000000000001"}
+    path = write_session([header], tmp_path)
+    before = path.read_bytes()
+    with pytest.raises(ValueError):
+        write_session([header, {"bad": float("nan")}], tmp_path)
+    assert path.read_bytes() == before
+    assert list(path.parent.iterdir()) == [path]
