@@ -279,17 +279,19 @@ class _Session:
             if r.get("type") == "assistant" and isinstance(m, dict) and isinstance(m.get("id"), str):
                 last[m["id"]] = o
         self.usage_lines = set(last.values())
-        self.tools, self.agent_calls = {}, {}
-        for _, r in records:
+        self.tools, self.agent_calls, self.first_call = {}, {}, {}
+        for o, r in records:
             m = r.get("message")
             content = m.get("content") if isinstance(m, dict) else None
             if not isinstance(content, list):
                 continue
-            for b in content:
+            for i, b in enumerate(content):
                 if not isinstance(b, dict):
                     continue
                 if b.get("type") == "tool_use" and isinstance(b.get("id"), str):
                     self.tools[b["id"]] = b.get("name")
+                    if r.get("type") == "assistant":
+                        self.first_call.setdefault(b["id"], (o, i))
                 results = [x for x in content if isinstance(x, dict) and x.get("type") == "tool_result"]
                 if b.get("type") == "tool_result" and len(results) == 1 and isinstance(r.get("toolUseResult"), dict):
                     agent = r["toolUseResult"].get("agentId")
@@ -543,6 +545,10 @@ class _Session:
                     if paths:
                         data["paths"] = paths
                     extra = {k: v for k, v in b.items() if k not in ("type", "id", "name", "input")}
+                    if "call_id" in data and self.first_call.get(b["id"], (offset, i)) != (offset, i):
+                        # Claude Code can write a line again, for example when a session is resumed.
+                        # The first line owns the call id; the copy keeps it in raw.
+                        extra["id"] = data.pop("call_id")
                     events.append(self._event(offset, rec, "tool_call", "agent", data, ptr,
                                               raw_extra={"block": extra} if extra else None))
                 else:

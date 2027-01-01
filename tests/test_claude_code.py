@@ -237,3 +237,21 @@ def test_follow_claude(tmp_path, monkeypatch, capsys):
     assert main(["follow", PARENT_NID, "--harness", "claude-code", "--once",
                  "--tail", "2", "--store", str(tmp_path)]) == 0
     assert len(capsys.readouterr().out.splitlines()) == 2
+
+
+def test_a_line_written_again_keeps_its_call_in_raw(tmp_path):
+    """Seen in a resumed session: the same tool_use line twice. Both stay; the first owns the call id."""
+    nid = "00000000-0000-4000-8000-0000000000a9"
+    def row(uuid, kind, content):
+        return {"type": kind, "uuid": uuid, "sessionId": nid, "timestamp": "2026-01-01T00:00:00.000Z",
+                "message": {"role": kind, "content": content}}
+    call = row("u1", "assistant", [{"type": "tool_use", "id": "toolu_again", "name": "Bash", "input": {"command": "ls"}}])
+    result = row("u2", "user", [{"type": "tool_result", "tool_use_id": "toolu_again", "content": "ok"}])
+    path = tmp_path / f"{nid}.jsonl"
+    path.write_text("".join(json.dumps(r) + "\n" for r in (call, result, call, result)))
+    lines = convert(path)
+    assert validate_session(base.write_session(lines, tmp_path / "store")).problems == []
+    calls = [e for e in lines if e["type"] == "tool_call"]
+    assert [c["data"].get("call_id") for c in calls] == ["toolu_again", None]
+    assert calls[1]["raw"]["block"]["id"] == "toolu_again"
+    assert [e["of"] for e in lines if e["type"] == "tool_result"] == [calls[0]["id"]] * 2
